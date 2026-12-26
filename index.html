@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cámara multilente</title>
+<meta name="description" content="Cámara web instalable: fotos, vídeo, modo Pro y lector de QR.">
+<meta name="theme-color" content="#0c0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#0c0b0d;--panel:#1b191d;--ink:#f6f2ee;--dim:#b3aba6;--hot:#ff5a3c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input,.file{font:inherit;color:inherit}
+button,.file,select{min-height:44px;border:0;border-radius:22px;background:var(--panel);padding:0 16px;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{flex:1;min-height:0;position:relative;background:#000;overflow:hidden}
+video{width:100%;height:100%;object-fit:contain;display:block}
+video.mirror{transform:scaleX(-1)}
+#grid{position:absolute;pointer-events:none}
+#grid i{position:absolute;background:#ffffff80}
+#live{position:absolute;top:12px;left:16px;background:#000a;border-radius:14px;padding:4px 12px;font-size:14px}
+#live::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--hot);margin-right:8px}
+#intro{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:16px;padding:24px;text-align:center;background:var(--bg)}
+#intro h1{font-size:34px;line-height:1.05;margin:0}
+#intro p{margin:0;max-width:38ch;color:var(--dim)}
+#startQR,#startPro,#startVideo{background:var(--ink);color:var(--bg);font-weight:700;min-height:52px;padding:0 28px;border-radius:26px}
+#start{background:var(--hot);color:#180500;font-weight:700;min-height:52px;padding:0 28px;border-radius:26px}
+.file{display:inline-flex;align-items:center;position:relative}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.file:focus-within{outline:3px solid var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+</style>
+<main id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <div id="grid" hidden></div>
+  <div id="live" hidden>En directo</div>
+  <section id="intro">
+    <h1>Cámara multilente</h1>
+    <p id="msg" role="status">Haz fotos y vídeos con las cámaras traseras o la frontal, o lee un código QR. La imagen no sale de tu móvil.</p>
+    <div class="row"><button id="start">Hacer fotos</button><button id="startVideo">Vídeo</button><button id="startPro">Modo Pro</button><button id="startQR">Leer QR</button></div>
+    <label class="file">Leer QR de una imagen<input id="fqr" type="file" accept="image/*"></label>
+    <div id="fallback" hidden>
+      <p style="margin-bottom:12px">También puedes usar la app de cámara del móvil:</p>
+      <div class="row">
+        <label class="file">Trasera<input id="fback" type="file" accept="image/*" capture="environment"></label>
+        <label class="file">Frontal<input id="ffront" type="file" accept="image/*" capture="user"></label>
+      </div>
+    </div>
+  </section>
+</main>
+<style>
+#panel{padding:12px 16px 16px;display:grid;gap:12px;max-width:720px;width:100%;margin:auto}
+#lenses{display:flex;gap:8px;overflow-x:auto}
+#lenses button{flex:none}
+#zoomRow{display:flex;gap:12px;align-items:center;font-size:15px}
+#zoom{flex:1;height:44px;accent-color:var(--hot)}
+#zoomOut{width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+#pro{display:grid;gap:8px}
+#chips{display:flex;gap:6px;overflow-x:auto}
+#chips button{flex:1 0 auto;min-height:52px;padding:4px 12px;border-radius:14px;font-size:14px;line-height:1.25}
+#chips b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+#dial{display:flex;gap:12px;align-items:center}
+#dialIn{flex:1;height:44px;accent-color:var(--hot)}
+#proNote{margin:0;font-size:14px;color:var(--dim)}
+#proNote:empty{display:none}
+.pro #panel{gap:6px;padding-block:8px 10px}
+.pro #zoom,.pro #dialIn{height:36px}
+.pro #pro{gap:4px}
+.pro #chips{gap:4px}
+.pro #chips button{flex:1 1 0;padding:4px 2px;font-size:13px;min-height:46px}
+.pro #chips b{font-size:14px}
+.pro #tools{flex-wrap:nowrap;gap:6px;overflow-x:auto;justify-content:safe center}
+.pro #tools>*{flex:none;padding:0 12px;font-size:15px}
+.pro #shot{width:60px;height:60px}
+.pro #thumb{width:48px;height:48px}
+.pro #tools>:not(#proBtn,#flashBtn,#torch,#seek,#stop,#quality,#videoBtn,#sound,#res){display:none}
+body:not(.video) :is(#sound,#res),.video :is(#flashBtn,#quality,#qrBtn){display:none!important}
+.video #shot{background:var(--hot)}
+.rec #shot{border-width:20px;border-radius:50%}
+.rec :is(#lenses,#flip,#stop,#videoBtn,#sound,#res,#seek,#sys){display:none!important}
+.rec #thumb{visibility:hidden!important}
+.rec #live{background:var(--hot);color:#180500;font-weight:700;font-variant-numeric:tabular-nums}
+.rec #live::before{background:#180500}
+#main{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+#shot{width:72px;height:72px;border-radius:50%;background:var(--ink);border:5px solid var(--bg);box-shadow:0 0 0 3px var(--ink);padding:0}
+#shot:active{background:var(--hot)}
+#thumb{width:56px;height:56px;border-radius:12px;padding:0;overflow:hidden}
+#thumb img{width:100%;height:100%;object-fit:cover;display:block}
+#flip{justify-self:end}
+#view{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px}
+#view img,#view video{flex:1;min-height:0;width:100%;object-fit:contain}
+#note{margin:0;text-align:center;color:var(--dim);font-size:14px}
+#note:empty{display:none}
+</style>
+<section id="panel" aria-label="Controles" hidden>
+  <div id="lenses" role="group" aria-label="Cámaras"></div>
+  <label id="zoomRow" hidden>Zoom<input id="zoom" type="range"><output id="zoomOut"></output></label>
+  <div id="pro" hidden>
+    <div id="chips" role="group" aria-label="Ajustes manuales"></div>
+    <div id="dial"><button id="dialAuto">Auto</button><input id="dialIn" type="range" min="0" max="1000" aria-label="Valor del ajuste"></div>
+    <p id="proNote" role="status"></p>
+  </div>
+  <div class="row" id="tools">
+    <button id="videoBtn" aria-pressed="false">Vídeo</button>
+    <button id="sound" aria-pressed="true">Sonido</button>
+    <button id="res">1080p</button>
+    <button id="proBtn" aria-pressed="false">Pro</button>
+    <button id="qrBtn" aria-pressed="false">Leer QR</button>
+    <button id="flashBtn" hidden>Flash: auto</button>
+    <button id="seek" hidden>Buscar flash</button>
+    <label class="file" id="sys" hidden>Cámara del móvil<input id="fsys" type="file" accept="image/*" capture="environment"></label>
+    <button id="quality">Calidad: máxima</button>
+    <button id="torch" aria-pressed="false" hidden>Linterna</button>
+    <button id="mirror" aria-pressed="false">Espejo</button>
+    <button id="gridBtn" aria-pressed="false">Cuadrícula</button>
+    <button id="stop">Inicio</button>
+  </div>
+  <div id="main">
+    <button id="thumb" aria-label="Ver última captura" style="visibility:hidden"><img alt=""></button>
+    <button id="shot" aria-label="Hacer foto"></button>
+    <button id="flip">Girar</button>
+  </div>
+</section>
+<section id="view" role="dialog" aria-label="Captura" hidden>
+  <img id="photo" alt="Foto capturada">
+  <video id="clip" controls playsinline hidden></video>
+  <p id="note" role="status"></p>
+  <div class="row"><button id="save" hidden>Guardar</button><button id="close">Volver</button></div>
+</section>
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:75%;overflow:auto;background:var(--ink);color:var(--bg);border-radius:24px 24px 0 0;padding:20px 16px 24px}
+#sheet>div{max-width:560px;margin:auto;display:grid;gap:12px}
+#sheet h2{margin:0;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+#qrText{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;max-height:9em;overflow:auto;user-select:text}
+#sheet .row{justify-content:flex-start}
+#sheet button{color:var(--ink)}
+#qrOpen{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:22px;background:var(--hot);color:#180500;font-weight:700;text-decoration:none}
+#sheet :focus-visible{outline-color:var(--bg)}
+#qrNote{margin:0;font-size:14px}
+#qrNote:empty{display:none}
+</style>
+<div id="glow" style="position:fixed;inset:0;background:#fff" hidden></div>
+<section id="sheet" aria-label="Resultado del QR" hidden><div>
+  <h2 id="qrTitle" role="status"></h2>
+  <p id="qrText"></p>
+  <div class="row">
+    <a id="qrOpen" target="_blank" rel="noopener noreferrer">Abrir enlace</a>
+    <button id="qrCopy">Copiar</button>
+    <button id="qrClose">Seguir leyendo</button>
+  </div>
+  <p id="qrNote" role="status"></p>
+</div></section>
+<script>
+{
+const $ = id => document.getElementById(id);
+const video = $('video');
+let stream = null, cams = [], current = null, facing = '', session = 0, resume = false;
+let videoMode = false, rec = null, starting = false, uhd = false;
+let photo = null, photoUrl = '', downloads = null;
+
+// Save through a regular browser download.
+downloads = {
+  async save({ filename, data }) {
+    const a = document.createElement('a'), url = URL.createObjectURL(data);
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    // Give the browser time to read large videos before freeing them.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+};
+$('save').hidden = false;
+
+const press = (el, on) => el.setAttribute('aria-pressed', on);
+const pressed = el => el.getAttribute('aria-pressed') === 'true';
+
+function facingOf(label) {
+  if (/front|frontal|user|delanter/i.test(label)) return 'user';
+  if (/back|rear|trasera|posterior|environment/i.test(label)) return 'environment';
+  return '';
+}
+
+function release() {
+  // Leaving the camera ends the recording and keeps what was filmed.
+  if (rec?.state === 'recording') rec.stop();
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+function showIntro(text, fallback) {
+  release();
+  $('panel').hidden = $('live').hidden = $('grid').hidden = true;
+  $('intro').hidden = false;
+  $('msg').textContent = text;
+  $('fallback').hidden = !fallback;
+}
+
+function explain(err) {
+  if (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'TypeError')
+    return 'No hay permiso para usar la cámara. Actívalo en los ajustes del sitio o de la app y vuelve a intentarlo.';
+  if (err.name === 'NotFoundError') return 'No se ha encontrado ninguna cámara en este dispositivo.';
+  if (err.name === 'NotReadableError') return 'Otra app está usando la cámara, o el sistema no deja abrir esta. Ciérrala y prueba de nuevo.';
+  return 'No se pudo abrir la cámara (' + err.name + ').';
+}
+
+async function open(source) {
+  const id = ++session;
+  // Most Android phones cannot open two cameras at once: release first.
+  release();
+  const size = !videoMode ? { width: { ideal: 2560 }, height: { ideal: 1440 } }
+    : { width: { ideal: uhd ? 3840 : 1920 }, height: { ideal: uhd ? 2160 : 1080 }, frameRate: { ideal: 30 } };
+  const pick = source.deviceId ? { deviceId: { exact: source.deviceId } } : { facingMode: { ideal: source.facing } };
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { ...pick, ...size } });
+    // A newer request superseded this one while it was opening.
+    if (id !== session) { s.getTracks().forEach(t => t.stop()); return 'stale'; }
+    stream = s;
+    video.srcObject = s;
+    await video.play().catch(() => {});
+    // Labels and the full device list only exist once permission is granted.
+    const all = await navigator.mediaDevices.enumerateDevices();
+    if (id !== session) return 'stale';
+    cams = all.filter(d => d.kind === 'videoinput');
+    const track = s.getVideoTracks()[0], set = track.getSettings();
+    current = set.deviceId || source.deviceId;
+    facing = set.facingMode || facingOf(track.label) || source.facing || '';
+    track.addEventListener('ended', () => { if (stream === s) showIntro('La cámara se ha desconectado.', false); });
+    press($('mirror'), facing === 'user');
+    $('intro').hidden = true;
+    $('panel').hidden = $('live').hidden = false;
+    drawLenses();
+    setupTrack(track);
+    applyView();
+    return 'ok';
+  } catch (err) {
+    if (id !== session) return 'stale';
+    if (!source.probe) showIntro(explain(err), true);
+    return 'failed';
+  }
+}
+
+function drawLenses() {
+  const count = { user: 0, environment: 0, '': 0 };
+  const names = { user: 'Frontal', environment: 'Trasera', '': 'Cámara' };
+  $('lenses').replaceChildren(...cams.map(c => {
+    const f = facingOf(c.label) || (c.deviceId === current ? facing : '');
+    const b = document.createElement('button');
+    b.textContent = names[f] + ' ' + (++count[f]) + (withFlash.has(c.deviceId) ? ' · flash' : '');
+    b.title = c.label;
+    press(b, c.deviceId === current);
+    b.onclick = () => open({ deviceId: c.deviceId, facing: f });
+    return b;
+  }));
+}
+
+// --- Finding the lens that can use the LED ---
+// Chrome exposes the LED on some rear lenses only, and its default pick may lack it.
+const withFlash = new Set();
+let probing = false;
+const memory = { get() { try { return localStorage.getItem('lens') || ''; } catch { return ''; } }, set(v) { try { localStorage.setItem('lens', v); } catch {} } };
+const rearCams = () => cams.filter(c => (facingOf(c.label) || (c.deviceId === current ? facing : '')) === 'environment');
+
+async function seekFlash() {
+  if (probing || !stream) return;
+  probing = true;
+  $('seek').hidden = true;
+  const first = current;
+  const list = [first, ...rearCams().map(c => c.deviceId).filter(d => d !== first)];
+  try {
+    for (const deviceId of list) {
+      say('Buscando la cámara con flash…');
+      if (deviceId !== current || !stream) {
+        const res = await open({ deviceId, facing: 'environment', probe: true });
+        if (res === 'stale') return;
+        if (res === 'failed') continue;
+      }
+      const mine = session;
+      // Capabilities can arrive late, so poll for a moment.
+      for (let i = 0; i < 6 && !withFlash.has(deviceId); i++) await wait(250);
+      if (mine !== session) return;
+      if (withFlash.has(deviceId)) {
+        memory.set(cams.find(c => c.deviceId === deviceId)?.label || '');
+        say('Esta cámara tiene flash');
+        return;
+      }
+    }
+    memory.set('none');
+    if (await open({ deviceId: first, facing: 'environment' }) === 'ok') {
+      $('sys').hidden = false;
+      say('Chrome no permite el flash en ninguna lente');
+    }
+  } finally {
+    probing = false;
+    if (stream) lights(stream.getVideoTracks()[0].getCapabilities?.() || {});
+  }
+}
+
+// Open the rear lens known to have a flash, or look for it the first time.
+async function openRear() {
+  const saved = memory.get();
+  let deviceId;
+  try { deviceId = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && saved && d.label === saved)?.deviceId; } catch {}
+  if (await open({ deviceId, facing: 'environment' }) === 'ok' && !deviceId && saved !== 'none' && facing !== 'user') await seekFlash();
+}
+
+// --- Pro mode ---
+// Each control maps the 0..1000 slider to a value; log scales suit ISO and shutter.
+const lin = c => ({ to: x => c.min + (c.max - c.min) * x, from: v => (v - c.min) / (c.max - c.min) });
+const log = c => { const a = Math.max(c.min, 1e-3), k = Math.log(c.max / a); return { to: x => a * Math.exp(k * x), from: v => Math.log(v / a) / k }; };
+// Focus moves evenly in dioptres, which is how lenses travel.
+const dio = c => { const a = 1 / Math.max(c.min, 0.05), b = 1 / Math.min(c.max, 20); return { to: x => 1 / (a + (b - a) * x), from: v => (1 / v - a) / (b - a) }; };
+const seconds = v => { const t = v / 10000; return t >= 0.35 ? t.toFixed(1) + ' s' : '1/' + Math.round(1 / t); };
+const controls = [
+  { key: 'iso', name: 'ISO', mode: 'exposureMode', scale: log, start: 200, show: v => String(Math.round(v)) },
+  // exposureTime is expressed in units of 100 microseconds.
+  { key: 'exposureTime', name: 'Velocidad', mode: 'exposureMode', scale: log, start: 167, show: seconds },
+  { key: 'exposureCompensation', name: 'Exposición', scale: lin, start: 0, show: v => (v > 0 ? '+' : '') + v.toFixed(1) },
+  { key: 'focusDistance', name: 'Enfoque', mode: 'focusMode', scale: dio, start: 1, show: v => v < 1 ? Math.round(v * 100) + ' cm' : v.toFixed(1) + ' m' },
+  { key: 'colorTemperature', name: 'Blancos', mode: 'whiteBalanceMode', scale: lin, start: 5000, show: v => Math.round(v / 50) * 50 + ' K' }
+];
+let pro = {}, used = new Set(), ranges = {}, chosen = 'iso', sending = false, again = false;
+const manual = () => pro.iso !== undefined;
+
+// Only modes the user has touched are sent, so untouched ones cannot spoil the set.
+function proSet() {
+  const out = {};
+  for (const m of used) out[m] = 'continuous';
+  for (const c of controls) if (pro[c.key] !== undefined) { out[c.key] = pro[c.key]; if (c.mode) out[c.mode] = 'manual'; }
+  return out;
+}
+
+function setupPro(caps) {
+  ranges = {};
+  for (const c of controls) {
+    const g = caps[c.key];
+    if (g && g.max > g.min && (!c.mode || caps[c.mode]?.includes('manual'))) ranges[c.key] = g;
+  }
+  // Manual exposure needs both values at once.
+  if (!ranges.iso || !ranges.exposureTime) { delete ranges.iso; delete ranges.exposureTime; }
+  if (!ranges[chosen]) chosen = controls.find(c => ranges[c.key])?.key || 'iso';
+  drawPro();
+}
+
+function drawPro() {
+  const list = controls.filter(c => ranges[c.key]);
+  $('dial').hidden = !list.length;
+  $('proNote').textContent = list.length ? '' : 'Chrome no permite ajustes manuales en esta lente. Prueba con otra.';
+  $('chips').replaceChildren(...list.map(c => {
+    const b = document.createElement('button'), v = document.createElement('b');
+    v.textContent = pro[c.key] === undefined ? 'auto' : c.show(pro[c.key]);
+    b.append(c.name, v);
+    press(b, c.key === chosen);
+    b.onclick = () => { chosen = c.key; drawPro(); };
+    return b;
+  }));
+  const c = list.find(c => c.key === chosen);
+  if (!c) return;
+  press($('dialAuto'), pro[c.key] === undefined);
+  $('dialIn').value = 1000 * c.scale(ranges[c.key]).from(pro[c.key] ?? startOf(c));
+  $('dialIn').setAttribute('aria-valuetext', c.show(pro[c.key] ?? startOf(c)));
+}
+
+function startOf(c) {
+  const g = ranges[c.key], now = stream?.getVideoTracks()[0].getSettings()[c.key];
+  return Math.min(g.max, Math.max(g.min, now || c.start));
+}
+
+// Send one change at a time; a fast drag only keeps the latest value.
+let checkTimer = 0;
+async function sendPro() {
+  if (sending) { again = true; return; }
+  sending = true;
+  clearTimeout(checkTimer);
+  try {
+    do { again = false; await tune({}); } while (again);
+    checkTimer = setTimeout(checkPro, 800);
+  } catch { $('proNote').textContent = 'El móvil ha rechazado ese ajuste.'; }
+  finally { sending = false; }
+}
+
+// Read the values back, since the phone may keep its own.
+function checkPro() {
+  const now = stream?.getVideoTracks()[0].getSettings();
+  if (!now) return;
+  const off = controls.find(c => pro[c.key] !== undefined && now[c.key] !== undefined && Math.abs(now[c.key] - pro[c.key]) > Math.max(0.1, 0.25 * Math.abs(pro[c.key])));
+  $('proNote').textContent = off ? off.name + ': el móvil está usando ' + off.show(now[off.key]) : '';
+}
+
+$('dialIn').oninput = () => {
+  const c = controls.find(c => c.key === chosen), g = ranges[chosen];
+  if (!g) return;
+  if (c.mode === 'exposureMode') {
+    // ISO and shutter go manual together and replace exposure compensation.
+    for (const o of controls) if (o.mode === 'exposureMode' && pro[o.key] === undefined) pro[o.key] = startOf(o);
+    delete pro.exposureCompensation;
+  }
+  if (c.key === 'exposureCompensation') { delete pro.iso; delete pro.exposureTime; }
+  if (c.mode) used.add(c.mode);
+  let v = c.scale(g).to($('dialIn').value / 1000);
+  if (c.key === 'exposureCompensation' && g.step) v = Math.round(v / g.step) * g.step;
+  pro[c.key] = Math.min(g.max, Math.max(g.min, v));
+  const pos = $('dialIn').value;
+  drawPro();
+  $('dialIn').value = pos;
+  sendPro();
+};
+$('dialAuto').onclick = () => {
+  const c = controls.find(c => c.key === chosen);
+  // Compensation has no auto mode: neutral is zero.
+  if (c.key === 'exposureCompensation') pro[c.key] = 0;
+  else for (const o of controls) if (o.key === c.key || (c.mode === 'exposureMode' && o.mode === c.mode)) delete pro[o.key];
+  drawPro();
+  sendPro();
+};
+function showPro(on) {
+  press($('proBtn'), on);
+  $('pro').hidden = !on;
+  document.body.classList.toggle('pro', on);
+  if (on) press($('qrBtn'), false);
+}
+$('proBtn').onclick = () => showPro(!pressed($('proBtn')));
+
+function lights(caps) {
+  setupPro(caps);
+  const has = !!caps.torch || fill.includes('flash');
+  if (has && !withFlash.has(current)) { withFlash.add(current); drawLenses(); }
+  $('seek').hidden = has || probing || facing === 'user';
+  if (has) $('sys').hidden = true;
+  $('torch').hidden = !caps.torch;
+  // Rear lenses flash with the LED; the front one lights the face with a white screen.
+  $('flashBtn').hidden = !caps.torch && !fill.includes('flash') && facing !== 'user';
+}
+
+function setupTrack(track) {
+  const caps = track.getCapabilities?.() || {}, z = caps.zoom;
+  $('zoomRow').hidden = !(z && z.max > z.min);
+  if (z) {
+    Object.assign($('zoom'), { min: z.min, max: z.max, step: z.step || 0.1 });
+    $('zoom').value = track.getSettings().zoom ?? 1;
+    showZoom();
+  }
+  pro = {}; used = new Set();
+  lights(caps);
+  // Chrome on Android can report the torch slightly after the stream starts.
+  setTimeout(() => { if (track === stream?.getVideoTracks()[0]) lights(track.getCapabilities?.() || {}); }, 900);
+  press($('torch'), false);
+  tuned = {};
+  // Ask which flash modes the still-photo pipeline offers; some lenses have only that.
+  fill = []; photoCaps = null;
+  if (window.ImageCapture) new ImageCapture(track).getPhotoCapabilities().then(c => {
+    if (track !== stream?.getVideoTracks()[0]) return;
+    photoCaps = c;
+    // The front camera is lit by the screen, never by an LED.
+    fill = facing === 'user' ? [] : c.fillLightMode || [];
+    lights(track.getCapabilities?.() || {});
+  }).catch(() => {});
+}
+
+const showZoom = () => { $('zoomOut').textContent = (+$('zoom').value).toFixed(1) + '×'; };
+// applyConstraints replaces earlier settings, so always send the full set.
+let tuned = {}, fill = [], photoCaps = null;
+const tune = c => {
+  const next = { ...tuned, ...c };
+  return stream.getVideoTracks()[0].applyConstraints({ advanced: [{ ...next, ...proSet() }] }).then(() => { tuned = next; });
+};
+
+function applyView() {
+  video.classList.toggle('mirror', pressed($('mirror')));
+  const on = pressed($('gridBtn')) && stream && video.videoWidth;
+  $('grid').hidden = !on;
+  if (!on) return;
+  // Fit the grid to the picture itself, not to the black bars around it.
+  const W = $('stage').clientWidth, H = $('stage').clientHeight;
+  const k = Math.min(W / video.videoWidth, H / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k;
+  $('grid').style.cssText = `width:${w}px;height:${h}px;left:${(W - w) / 2}px;top:${(H - h) / 2}px`;
+}
+$('grid').innerHTML = [33.33, 66.67].map(p => `<i style="left:${p}%;top:0;width:1px;height:100%"></i><i style="top:${p}%;left:0;height:1px;width:100%"></i>`).join('');
+
+function setPhoto(blob) {
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photo = blob;
+  photoUrl = URL.createObjectURL(blob);
+  $('photo').src = $('thumb').firstChild.src = photoUrl;
+  $('photo').hidden = false;
+  $('clip').hidden = true;
+  $('clip').removeAttribute('src');
+  $('thumb').style.visibility = 'visible';
+  $('note').textContent = '';
+  // Show the real size, so a fallback to a video frame is visible.
+  $('photo').onload = () => {
+    const w = $('photo').naturalWidth, h = $('photo').naturalHeight, n = x => x.toLocaleString('es', { maximumFractionDigits: 1 });
+    $('note').textContent = `${w} × ${h} · ${n(w * h / 1e6)} Mpx · ${n(blob.size / 1e6)} MB`;
+  };
+}
+
+// The start screen decides the mode: QR reading is off unless chosen.
+const begin = (qr, advanced = false, film = false) => {
+  setVideo(film);
+  showPro(advanced);
+  press($('qrBtn'), qr);
+  if (!navigator.mediaDevices?.getUserMedia) return showIntro('Este navegador no da acceso a la cámara. Abre la página en Chrome.', true);
+  $('msg').textContent = 'Abriendo la cámara…';
+  if (film) checkMic().then(openRear); else openRear();
+};
+$('start').onclick = () => begin(false);
+$('startVideo').onclick = () => begin(false, false, true);
+$('startPro').onclick = () => begin(false, true);
+$('startQR').onclick = () => begin(true);
+$('flip').onclick = () => {
+  const want = facing === 'user' ? 'environment' : 'user';
+  if (want === 'environment') return openRear();
+  const cam = cams.find(c => facingOf(c.label) === want);
+  open({ deviceId: cam?.deviceId, facing: want });
+};
+$('seek').onclick = seekFlash;
+$('zoom').oninput = () => { showZoom(); if (stream) tune({ zoom: +$('zoom').value }).catch(() => {}); };
+$('torch').onclick = async () => {
+  if (busy) return;
+  const on = !pressed($('torch'));
+  if (await setTorch(on)) press($('torch'), on); else say('La linterna no responde con esta lente');
+};
+for (const id of ['mirror', 'gridBtn']) $(id).onclick = () => { press($(id), !pressed($(id))); applyView(); };
+$('stop').onclick = () => { session++; showIntro('Cámara apagada.', false); };
+
+// --- Flash ---
+const modes = ['auto', 'sí', 'no'];
+let flash = 'auto', dark = false, busy = false;
+try { const m = localStorage.getItem('flash'); if (modes.includes(m)) flash = m; } catch {}
+const showFlash = () => { $('flashBtn').textContent = 'Flash: ' + flash; };
+showFlash();
+$('flashBtn').onclick = () => {
+  flash = modes[(modes.indexOf(flash) + 1) % modes.length];
+  showFlash();
+  try { localStorage.setItem('flash', flash); } catch {}
+};
+
+// Browsers expose no light meter here, so estimate it from the mean frame brightness.
+const tiny = document.createElement('canvas'), meter = tiny.getContext('2d', { willReadFrequently: true });
+tiny.width = tiny.height = 24;
+const DARK = 80;
+function light() {
+  if (!stream || !video.videoWidth) return 255;
+  meter.drawImage(video, 0, 0, 24, 24);
+  const d = meter.getImageData(0, 0, 24, 24).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+  return sum / 576;
+}
+setInterval(() => { if (!busy && !document.hidden) dark = light() < DARK; }, 700);
+let notice = '', noticeEnd = 0;
+const say = t => { if (rec) return; notice = t; noticeEnd = Date.now() + 4000; $('live').textContent = t; };
+const label = t => { if (!rec) $('live').textContent = Date.now() < noticeEnd ? notice : t + (dark ? ' · poca luz' : ''); };
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+
+function capture() {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  // Save exactly what the viewfinder shows, mirrored or not.
+  if (pressed($('mirror'))) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(video, 0, 0);
+  c.toBlob(b => b && setPhoto(b), 'image/jpeg', 0.94);
+}
+
+// Browsers silently skip an advanced set they cannot fully satisfy, and still resolve.
+// So send the torch with the zoom, read the setting back, and retry it alone.
+async function setTorch(on) {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return false;
+  const isSet = () => { const t = track.getSettings().torch; return t === undefined || t === on; };
+  try { await tune({ torch: on }); if (isSet()) return true; } catch {}
+  try { await track.applyConstraints({ advanced: [{ torch: on }] }); return isSet(); } catch { return false; }
+}
+
+let best = true;
+try { best = localStorage.getItem('quality') !== 'fast'; } catch {}
+const showQuality = () => { $('quality').textContent = 'Calidad: ' + (best ? 'máxima' : 'rápida'); };
+showQuality();
+$('quality').onclick = () => {
+  best = !best;
+  showQuality();
+  try { localStorage.setItem('quality', best ? 'best' : 'fast'); } catch {}
+};
+
+// Take a still through the phone's photo pipeline: sensor resolution, not a video frame.
+async function systemPhoto(mode) {
+  if (!photoCaps) return false;
+  const cap = new ImageCapture(stream.getVideoTracks()[0]);
+  const light = mode && fill.includes(mode) ? { fillLightMode: mode } : {};
+  const w = photoCaps.imageWidth?.max, h = photoCaps.imageHeight?.max;
+  const late = wait(8000).then(() => { throw new Error('timeout'); });
+  const take = o => Promise.race([cap.takePhoto(o), late]);
+  let blob;
+  // Some lenses reject an explicit size: let them choose their own.
+  try { blob = await take(w && h ? { ...light, imageWidth: w, imageHeight: h } : light); }
+  catch (err) { if (err.message === 'timeout') return false; blob = await take(light); }
+  if (!blob?.size) return false;
+  setPhoto(pressed($('mirror')) ? await flipBlob(blob) : blob);
+  return true;
+}
+
+async function flipBlob(blob) {
+  const b = await createImageBitmap(blob), c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = b.width; c.height = b.height;
+  g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(b, 0, 0);
+  b.close();
+  return new Promise((ok, fail) => c.toBlob(x => x ? ok(x) : fail(new Error('encode')), 'image/jpeg', 0.95));
+}
+
+// Full-resolution still when possible, otherwise the current video frame.
+async function snap(mode) {
+  const id = session;
+  if (best && await systemPhoto(mode).catch(() => false)) return true;
+  if (id === session && stream && video.videoWidth) capture();
+  return false;
+}
+
+$('shot').onclick = async () => {
+  if (videoMode) return toggleRec();
+  if (busy || probing || !video.videoWidth) return;
+  busy = true;
+  const id = session, alive = () => id === session && stream && video.videoWidth;
+  const led = !$('torch').hidden, before = light(), info = ' · luz ' + Math.round(before / 2.55) + '%';
+  const torchOn = pressed($('torch')), able = !$('flashBtn').hidden;
+  const want = flash === 'sí' || (flash === 'auto' && !manual() && before < DARK);
+  let lit = false;
+  try {
+    if (torchOn) { await snap(); say('Foto con linterna' + info); }
+    else if (flash === 'no') { await snap('off'); say('Flash desactivado' + info); }
+    else if (!able) { await snap(); say('Sin flash en esta lente: pulsa Buscar flash'); }
+    else if (want && facing === 'user') {
+      $('glow').hidden = false;
+      await wait(900);
+      if (alive()) { await snap(); say('Foto con luz de pantalla' + info); }
+    } else if (want) {
+      lit = led && await setTorch(true);
+      // Give auto-exposure time to settle on the new light.
+      if (lit) await wait(900);
+      if (!alive()) return;
+      // Trust the picture, not the API: did the scene really get brighter?
+      if (lit && light() > before + 8) { await snap(); say('Foto con flash' + info); return; }
+      if (lit) { await setTorch(false); lit = false; }
+      say('Probando el flash del móvil…');
+      const ok = fill.includes('flash') && await systemPhoto('flash').catch(() => false);
+      if (!ok && alive()) await snap('off');
+      say((ok ? 'Foto con flash del móvil' : 'El LED no se encendió') + info);
+    } else {
+      // Manual settings must not trigger the phone's automatic flash.
+      const auto = flash === 'auto' && !used.size && !pro.exposureCompensation && fill.includes('auto');
+      const ok = await snap(auto ? 'auto' : 'off') && auto;
+      say((ok ? 'Flash a criterio del móvil' : 'Foto sin flash') + info);
+    }
+  } finally {
+    $('glow').hidden = true;
+    if (lit && alive()) await setTorch(false);
+    busy = false;
+  }
+};
+$('thumb').onclick = () => { $('view').hidden = false; $('close').focus(); };
+$('close').onclick = () => { $('clip').pause(); $('view').hidden = true; };
+$('save').onclick = async () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const ext = { 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' }[photo.type.split(';')[0]] || 'jpg';
+  const filename = `${photo.type.startsWith('video') ? 'video' : 'foto'}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  try { await downloads.save({ filename, data: photo }); $('note').textContent = 'Enviado a Descargas.'; }
+  catch { $('note').textContent = 'No se guardó. Puedes intentarlo de nuevo.'; }
+};
+for (const id of ['fback', 'ffront', 'fsys']) $(id).onchange = e => {
+  const f = e.target.files[0];
+  if (f) { setPhoto(f); $('view').hidden = false; }
+  e.target.value = '';
+};
+
+// --- Video ---
+let mic = true;
+function setVideo(on) {
+  videoMode = on;
+  press($('videoBtn'), on);
+  document.body.classList.toggle('video', on);
+  $('shot').setAttribute('aria-label', on ? 'Empezar a grabar' : 'Hacer foto');
+}
+const showSound = () => { press($('sound'), mic); $('sound').textContent = mic ? 'Sonido' : 'Sin sonido'; };
+
+const openMic = async () => (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } })).getAudioTracks()[0];
+
+// Ask for the microphone on entering video mode: granting it reloads the page,
+// which must not happen when the user is about to record.
+async function checkMic() {
+  if (!mic) return;
+  try { (await openMic()).stop(); }
+  catch { mic = false; showSound(); setTimeout(() => say('Sin micrófono: se grabará sin sonido'), 1500); }
+}
+$('sound').onclick = async () => { mic = !mic; showSound(); if (mic) await checkMic(); };
+$('videoBtn').onclick = async () => {
+  if (busy || probing || starting) return;
+  const on = !videoMode;
+  setVideo(on);
+  if (on) { press($('qrBtn'), false); await checkMic(); }
+  if (videoMode === on && stream) open({ deviceId: current, facing });
+};
+$('res').onclick = () => {
+  uhd = !uhd;
+  $('res').textContent = uhd ? '4K' : '1080p';
+  if (stream && !probing) open({ deviceId: current, facing });
+};
+
+// MP4 with H.264 plays everywhere and is usually hardware-encoded; WebM is the fallback.
+const pickType = () => ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+  .find(t => MediaRecorder.isTypeSupported(t));
+const clock = ms => { const t = Math.floor(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+const megas = b => (b / 1e6).toLocaleString('es', { maximumFractionDigits: 1 }) + ' MB';
+
+async function toggleRec() {
+  if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+  if (starting || probing || !video.videoWidth) return;
+  if (!window.MediaRecorder) return say('Este navegador no permite grabar vídeo');
+  starting = true;
+  const id = session;
+  let sound = null, lock = null, timer = 0;
+  try {
+    if (mic) try { sound = await openMic(); } catch { mic = false; showSound(); }
+    if (id !== session || !stream) { sound?.stop(); return; }
+    const w = video.videoWidth, h = video.videoHeight, chunks = [], silent = !sound;
+    const poster = document.createElement('canvas');
+    poster.width = poster.height = 112;
+    const side = Math.min(w, h);
+    poster.getContext('2d').drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 112, 112);
+    const media = new MediaStream([stream.getVideoTracks()[0], ...(sound ? [sound] : [])]);
+    const r = new MediaRecorder(media, { mimeType: pickType(), videoBitsPerSecond: Math.min(45e6, Math.max(6e6, w * h * 6)), audioBitsPerSecond: 128000 });
+    let size = 0;
+    const began = Date.now();
+    const show = () => { $('live').textContent = clock(Date.now() - began) + ' · ' + megas(size) + (silent ? ' · sin sonido' : ''); };
+    r.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); size += e.data.size; } };
+    r.onerror = () => { if (r.state === 'recording') r.stop(); };
+    r.onstop = () => {
+      clearInterval(timer);
+      sound?.stop();
+      lock?.release().catch(() => {});
+      rec = null;
+      document.body.classList.remove('rec');
+      $('shot').setAttribute('aria-label', 'Empezar a grabar');
+      if (!size) return say('No se pudo grabar el vídeo');
+      setClip(new Blob(chunks, { type: r.mimeType }), poster.toDataURL('image/jpeg'), `${clock(Date.now() - began)} · ${megas(size)}`);
+    };
+    r.start(1000);
+    rec = r;
+    document.body.classList.add('rec');
+    $('shot').setAttribute('aria-label', 'Parar la grabación');
+    show();
+    timer = setInterval(show, 500);
+    // Keep the screen awake where the browser allows it.
+    navigator.wakeLock?.request('screen').then(l => { if (rec === r) lock = l; else l.release(); }).catch(() => {});
+  } catch (err) {
+    sound?.stop();
+    rec = null;
+    document.body.classList.remove('rec');
+    say('No se pudo grabar (' + err.name + ')');
+  } finally { starting = false; }
+}
+
+function setClip(blob, poster, text) {
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photo = blob;
+  photoUrl = URL.createObjectURL(blob);
+  $('photo').onload = null;
+  $('photo').hidden = true;
+  $('clip').hidden = false;
+  $('clip').src = photoUrl;
+  $('thumb').firstChild.src = poster;
+  $('thumb').style.visibility = 'visible';
+  // Only the latest capture is kept, so show it at once for saving.
+  const tell = dims => { $('note').textContent = dims + text + '. Guárdalo antes de grabar otro o cerrar la página.'; };
+  tell('');
+  // Read the size from the file itself: the encoder may not match the preview.
+  $('clip').onloadedmetadata = () => tell(`${$('clip').videoWidth} × ${$('clip').videoHeight} · `);
+  $('view').hidden = false;
+}
+
+// --- QR reading ---
+let detector, jsqr, seen = '', seenAt = 0, copyText = '';
+const work = document.createElement('canvas'), pen = work.getContext('2d', { willReadFrequently: true });
+
+const loadJsQR = () => jsqr ??= new Promise((ok, fail) => {
+  const el = document.createElement('script');
+  el.src = 'jsQR.js';
+  el.onload = () => ok(window.jsQR);
+  el.onerror = () => { jsqr = undefined; fail(new Error('jsQR failed to load')); };
+  document.head.append(el);
+});
+
+// Prefer the browser's native detector; fall back to jsQR where it is missing.
+async function readQR(source, w, h, sizes) {
+  if (detector === undefined) {
+    detector = null;
+    try {
+      if ((await window.BarcodeDetector?.getSupportedFormats())?.includes('qr_code'))
+        detector = new BarcodeDetector({ formats: ['qr_code'] });
+    } catch {}
+  }
+  if (detector) {
+    try { return (await detector.detect(source))[0]?.rawValue || ''; } catch { detector = null; }
+  }
+  const decode = await loadJsQR();
+  for (const max of sizes) {
+    const k = Math.min(1, max / Math.max(w, h));
+    work.width = Math.round(w * k); work.height = Math.round(h * k);
+    pen.drawImage(source, 0, 0, work.width, work.height);
+    const hit = decode(pen.getImageData(0, 0, work.width, work.height).data, work.width, work.height);
+    if (hit?.data) return hit.data;
+  }
+  return '';
+}
+
+function parseWifi(text) {
+  if (!/^WIFI:/i.test(text)) return null;
+  const out = {};
+  for (const m of text.slice(5).matchAll(/(?:^|;)([TSPH]):((?:\\.|[^;\\])*)/gi)) out[m[1].toUpperCase()] = m[2].replace(/\\(.)/g, '$1');
+  return out.S ? out : null;
+}
+
+function showQR(text) {
+  let url = null;
+  try { const u = new URL(text.trim()); if (/^https?:$/.test(u.protocol)) url = u; } catch {}
+  const wifi = parseWifi(text);
+  // Show the real host in large type so a deceptive link is easy to spot.
+  $('qrTitle').textContent = url ? url.host : wifi ? 'Wifi: ' + wifi.S : 'Texto del QR';
+  $('qrText').textContent = wifi ? (wifi.P ? 'Contraseña: ' + wifi.P : 'Red sin contraseña') : text;
+  copyText = wifi ? wifi.P || wifi.S : text;
+  $('qrCopy').textContent = wifi?.P ? 'Copiar contraseña' : 'Copiar';
+  $('qrOpen').hidden = !url;
+  if (url) $('qrOpen').href = url.href; else $('qrOpen').removeAttribute('href');
+  $('qrNote').textContent = '';
+  $('qrClose').textContent = stream ? 'Seguir leyendo' : 'Cerrar';
+  $('sheet').hidden = false;
+}
+
+async function tick() {
+  const on = pressed($('qrBtn'));
+  if (stream && on && $('sheet').hidden && $('view').hidden && video.readyState >= 2 && video.videoWidth) {
+    const id = session;
+    try {
+      const text = await readQR(video, video.videoWidth, video.videoHeight, [900]);
+      label('Buscando QR');
+      if (text && id === session && pressed($('qrBtn')) && $('view').hidden) {
+        // Do not reopen a code the user just closed while it stays in view.
+        if (text !== seen || Date.now() - seenAt > 2000) { showQR(text); try { navigator.vibrate?.(60); } catch {} }
+        seen = text; seenAt = Date.now();
+      }
+    } catch { $('live').textContent = 'Lector QR no disponible'; }
+  } else if (!on) label('En directo');
+  setTimeout(tick, 200);
+}
+tick();
+
+$('qrBtn').onclick = () => {
+  press($('qrBtn'), !pressed($('qrBtn')));
+};
+$('qrClose').onclick = () => { seenAt = Date.now(); $('sheet').hidden = true; };
+$('qrCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(copyText); $('qrNote').textContent = 'Copiado.'; }
+  catch { $('qrNote').textContent = 'No se pudo copiar. Mantén pulsado el texto para seleccionarlo.'; }
+};
+$('fqr').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  $('msg').textContent = 'Leyendo la imagen…';
+  try {
+    const b = await createImageBitmap(f);
+    const text = await readQR(b, b.width, b.height, [800, 1600, 2600]);
+    $('msg').textContent = text ? 'QR leído.' : 'No encuentro ningún QR en esa imagen. Prueba con una más nítida o más cercana.';
+    if (text) showQR(text);
+  } catch { $('msg').textContent = 'No se pudo leer esa imagen.'; }
+};
+
+// Turn the camera off in the background and bring the same one back.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && stream) { resume = true; session++; release(); }
+  else if (!document.hidden && resume) { resume = false; open({ deviceId: current, facing }); }
+});
+video.addEventListener('resize', applyView);
+addEventListener('resize', applyView);
+
+// Shortcuts on the app icon open a mode directly, such as ?modo=qr.
+const direct = { foto: 'start', video: 'startVideo', pro: 'startPro', qr: 'startQR' }[new URLSearchParams(location.search).get('modo')];
+if (direct) $(direct).click();
+
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
