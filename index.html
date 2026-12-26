@@ -61,6 +61,8 @@ video.mirror{transform:scaleX(-1)}
 </main>
 <style>
 #panel{padding:12px 16px 16px;display:grid;gap:12px;max-width:720px;width:100%;margin:auto}
+#ctl{display:grid;gap:12px}
+.pro #ctl{gap:6px}
 #lenses{display:flex;gap:8px;overflow-x:auto}
 #lenses button{flex:none}
 #zoomRow{display:flex;gap:12px;align-items:center;font-size:15px}
@@ -88,8 +90,8 @@ video.mirror{transform:scaleX(-1)}
 body:not(.video) :is(#sound,#res),.video :is(#flashBtn,#quality,#qrBtn){display:none!important}
 .video #shot{background:var(--hot)}
 .rec #shot{border-width:20px;border-radius:50%}
-.rec :is(#lenses,#flip,#stop,#videoBtn,#sound,#res,#seek,#sys){display:none!important}
-.rec #thumb{visibility:hidden!important}
+.rec :is(#lenses,#stop,#videoBtn,#sound,#res,#seek,#sys){display:none!important}
+.rec :is(#thumb,#flip){visibility:hidden!important}
 .rec #live{background:var(--hot);color:#180500;font-weight:700;font-variant-numeric:tabular-nums}
 .rec #live::before{background:#180500}
 #main{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
@@ -104,6 +106,7 @@ body:not(.video) :is(#sound,#res),.video :is(#flashBtn,#quality,#qrBtn){display:
 #note:empty{display:none}
 </style>
 <section id="panel" aria-label="Controles" hidden>
+  <div id="ctl">
   <div id="lenses" role="group" aria-label="Cámaras"></div>
   <label id="zoomRow" hidden>Zoom<input id="zoom" type="range"><output id="zoomOut"></output></label>
   <div id="pro" hidden>
@@ -125,6 +128,7 @@ body:not(.video) :is(#sound,#res),.video :is(#flashBtn,#quality,#qrBtn){display:
     <button id="mirror" aria-pressed="false">Espejo</button>
     <button id="gridBtn" aria-pressed="false">Cuadrícula</button>
     <button id="stop">Inicio</button>
+  </div>
   </div>
   <div id="main">
     <button id="thumb" aria-label="Ver última captura" style="visibility:hidden"><img alt=""></button>
@@ -149,6 +153,27 @@ body:not(.video) :is(#sound,#res),.video :is(#flashBtn,#quality,#qrBtn){display:
 #sheet :focus-visible{outline-color:var(--bg)}
 #qrNote{margin:0;font-size:14px}
 #qrNote:empty{display:none}
+/* Phone on its side: controls beside the picture, shutter on its own fixed column. */
+@media (orientation:landscape) and (max-height:600px){
+body{flex-direction:row}
+:is(body,.pro) #panel{flex:none;width:auto;max-width:none;height:100%;margin:0;padding:8px;display:flex;gap:8px}
+:is(body,.pro) #ctl{width:clamp(190px,27vw,250px);align-content:safe center;grid-auto-rows:max-content;overflow-y:auto;gap:8px}
+:is(body,.rec) #ctl:not(:has(>:not([hidden]))){display:none}
+#lenses{min-height:44px}
+#thumb{order:1;align-self:center}
+#shot{align-self:center}
+#lenses button,:is(body,.pro) #tools>*{padding:0 12px;font-size:14px}
+:is(body,.pro) #tools{flex-wrap:wrap;gap:6px;justify-content:flex-start;overflow:visible}
+:is(body,.pro) #chips{flex-wrap:wrap}
+:is(body,.pro) #chips button{flex:1 0 30%}
+#main{width:80px;flex:none;display:flex;flex-direction:column;justify-content:space-between;padding-block:4px}
+#flip{order:-1;align-self:center;padding:0 12px}
+#view{display:grid;grid-template:1fr auto auto 1fr/minmax(0,1fr) 210px;gap:12px}
+#view :is(img,video){grid-area:1/1/-1/2;height:100%;min-height:0}
+#view #note{grid-area:2/2}
+#view .row{grid-area:3/2}
+#sheet{left:auto;width:min(60%,480px);max-height:100%;border-radius:24px 0 0 0}
+}
 </style>
 <div id="glow" style="position:fixed;inset:0;background:#fff" hidden></div>
 <section id="sheet" aria-label="Resultado del QR" hidden><div>
